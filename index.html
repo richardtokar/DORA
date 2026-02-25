@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DHCP DORA Game</title>
+  <style>
+    :root {
+      --bg: #111827;
+      --panel: #1f2937;
+      --panel-2: #111827;
+      --text: #f9fafb;
+      --muted: #9ca3af;
+      --accent: #38bdf8;
+      --slot-border: #4b5563;
+      --green: #22c55e;
+      --red: #ef4444;
+      --yellow: #f59e0b;
+      --shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #1f2a44, var(--bg) 55%);
+      color: var(--text);
+      font-family: Inter, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .app {
+      width: min(900px, 100%);
+      display: grid;
+      gap: 14px;
+    }
+
+    .panel {
+      background: rgba(31, 41, 55, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 14px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.5rem, 3.5vw, 2rem);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .goal {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 1rem;
+    }
+
+    .top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .mascot {
+      font-size: 1.8rem;
+    }
+
+    .score {
+      font-weight: 700;
+      color: #d1fae5;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      border-radius: 999px;
+      padding: 6px 12px;
+    }
+
+    .slots {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (min-width: 700px) {
+      .slots {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    .slot {
+      min-height: 108px;
+      border: 2px dashed var(--slot-border);
+      border-radius: var(--radius);
+      padding: 8px;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      gap: 6px;
+      transition: border-color 0.2s, transform 0.2s, background-color 0.2s;
+      touch-action: manipulation;
+    }
+
+    .slot-label {
+      color: var(--muted);
+      font-size: 0.9rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .slot-content {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .slot.is-highlight {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+      background: rgba(14, 165, 233, 0.08);
+    }
+
+    .slot.correct {
+      border-style: solid;
+      border-color: var(--green);
+      background: rgba(34, 197, 94, 0.14);
+    }
+
+    .slot.incorrect {
+      border-style: solid;
+      border-color: var(--red);
+      background: rgba(239, 68, 68, 0.14);
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      min-height: 124px;
+    }
+
+    @media (min-width: 700px) {
+      .cards {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    .card {
+      position: relative;
+      background: linear-gradient(145deg, #0f172a, #1e293b);
+      border: 2px solid #334155;
+      border-radius: 12px;
+      min-height: 86px;
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-weight: 800;
+      font-size: clamp(1rem, 2.8vw, 1.15rem);
+      user-select: none;
+      touch-action: none;
+      cursor: grab;
+      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.24);
+    }
+
+    .card:active {
+      cursor: grabbing;
+    }
+
+    .card.selected {
+      border-color: var(--yellow);
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25);
+    }
+
+    .card.in-slot {
+      width: 100%;
+      min-height: 64px;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+
+    .card.dragging {
+      position: fixed;
+      z-index: 1000;
+      width: min(220px, 42vw);
+      pointer-events: none;
+      transform: translate(-50%, -50%) scale(1.03);
+      border-color: var(--accent);
+      box-shadow: 0 16px 32px rgba(14, 165, 233, 0.35);
+    }
+
+    .button-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    button {
+      background: #0ea5e9;
+      color: #0b1324;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 800;
+      padding: 10px 16px;
+      min-width: 120px;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.2s ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    #message {
+      text-align: center;
+      font-weight: 700;
+      min-height: 24px;
+    }
+
+    #message.good {
+      color: #86efac;
+    }
+
+    #message.bad {
+      color: #fda4af;
+    }
+
+    #explanation {
+      display: none;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(15, 23, 42, 0.55);
+    }
+
+    #explanation.visible {
+      display: block;
+    }
+
+    #explanation h2 {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
+    }
+
+    #explanation ul {
+      margin: 0;
+      padding-left: 18px;
+      line-height: 1.5;
+    }
+
+    .packet-trail {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .confetti {
+      position: absolute;
+      width: 8px;
+      height: 12px;
+      opacity: 0.9;
+      animation: fall 950ms linear forwards;
+    }
+
+    @keyframes fall {
+      from { transform: translateY(-10vh) rotate(0deg); }
+      to { transform: translateY(100vh) rotate(500deg); opacity: 0; }
+    }
+
+    .snap {
+      animation: snapIn 180ms ease-out;
+    }
+
+    @keyframes snapIn {
+      from { transform: scale(0.88); opacity: 0.5; }
+      to { transform: scale(1); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="panel">
+      <div class="top-row">
+        <div>
+          <h1>DHCP DORA Game <span id="mascot" class="mascot" aria-live="polite">😐</span></h1>
+          <p class="goal">Put the steps in the correct order to get an IP address.</p>
+        </div>
+        <div id="score" class="score">Score: 0 / 0</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div id="slots" class="slots" aria-label="Order slots"></div>
+    </section>
+
+    <section class="panel">
+      <div id="cards" class="cards" aria-label="Step cards"></div>
+    </section>
+
+    <section class="panel">
+      <div class="button-row">
+        <button id="submitBtn" type="button">Submit</button>
+        <button id="resetBtn" type="button">Reset</button>
+        <button id="nextBtn" type="button">Next Round</button>
+      </div>
+      <p id="message" aria-live="polite"></p>
+    </section>
+
+    <section id="explanation" class="panel" aria-live="polite">
+      <h2>What each step means</h2>
+      <ul>
+        <li><strong>Discover:</strong> Client broadcasts: “Is there a DHCP server?”</li>
+        <li><strong>Offer:</strong> Server replies with an offered IP address.</li>
+        <li><strong>Request:</strong> Client asks to use that offered IP.</li>
+        <li><strong>Acknowledge:</strong> Server confirms and leases the IP.</li>
+      </ul>
+      <p id="correctOrderNote" style="margin-top:10px;color:#bfdbfe;"></p>
+    </section>
+  </main>
+
+  <div id="effects" class="packet-trail" aria-hidden="true"></div>
+
+  <script>
+    (() => {
+      const STEP_DATA = [
+        { id: 'DISCOVER', label: 'Discover' },
+        { id: 'OFFER', label: 'Offer' },
+        { id: 'REQUEST', label: 'Request' },
+        { id: 'ACK', label: 'Acknowledge' }
+      ];
+
+      const state = {
+        cards: [],
+        slots: [null, null, null, null],
+        correctOrder: ['DISCOVER', 'OFFER', 'REQUEST', 'ACK'],
+        locked: false,
+        selectedCardId: null,
+        draggedCardId: null,
+        score: 0,
+        rounds: 0
+      };
+
+      const slotsEl = document.getElementById('slots');
+      const cardsEl = document.getElementById('cards');
+      const messageEl = document.getElementById('message');
+      const explanationEl = document.getElementById('explanation');
+      const correctOrderNoteEl = document.getElementById('correctOrderNote');
+      const scoreEl = document.getElementById('score');
+      const mascotEl = document.getElementById('mascot');
+      const effectsEl = document.getElementById('effects');
+
+      const dragState = {
+        ghost: null,
+        pointerId: null,
+        moved: false
+      };
+
+      function shuffle(array) {
+        const arr = [...array];
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+      }
+
+      function updateScore() {
+        scoreEl.textContent = `Score: ${state.score} / ${state.rounds}`;
+      }
+
+      function setMascot(mode) {
+        if (mode === 'happy') mascotEl.textContent = '😄';
+        else if (mode === 'retry') mascotEl.textContent = '😵';
+        else mascotEl.textContent = '😐';
+      }
+
+      function createCardElement(card, inSlot = false) {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = `card${inSlot ? ' in-slot' : ''}`;
+        el.dataset.cardId = card.id;
+        el.textContent = card.label;
+        el.setAttribute('aria-label', `Card: ${card.label}`);
+
+        if (!state.locked) {
+          el.addEventListener('pointerdown', onCardPointerDown);
+        }
+
+        return el;
+      }
+
+      function renderSlots() {
+        slotsEl.innerHTML = '';
+        state.slots.forEach((cardId, index) => {
+          const slot = document.createElement('div');
+          slot.className = 'slot';
+          slot.dataset.slotIndex = index;
+          slot.innerHTML = `<div class="slot-label">Slot ${index + 1}</div><div class="slot-content"></div>`;
+
+          if (!state.locked) {
+            slot.addEventListener('pointerup', onSlotPointerUp);
+            slot.addEventListener('pointerenter', onSlotPointerEnter);
+            slot.addEventListener('pointerleave', onSlotPointerLeave);
+          }
+
+          if (state.locked && cardId) {
+            if (cardId === state.correctOrder[index]) {
+              slot.classList.add('correct');
+            } else {
+              slot.classList.add('incorrect');
+            }
+          }
+
+          const content = slot.querySelector('.slot-content');
+          if (cardId) {
+            const card = STEP_DATA.find(c => c.id === cardId);
+            const cardEl = createCardElement(card, true);
+            if (!state.locked) {
+              cardEl.addEventListener('click', () => removeFromSlot(index));
+            }
+            cardEl.classList.add('snap');
+            content.appendChild(cardEl);
+          }
+
+          slotsEl.appendChild(slot);
+        });
+      }
+
+      function renderCards() {
+        cardsEl.innerHTML = '';
+        const placed = new Set(state.slots.filter(Boolean));
+        state.cards.forEach(card => {
+          if (placed.has(card.id)) return;
+          const cardEl = createCardElement(card, false);
+          if (state.selectedCardId === card.id) cardEl.classList.add('selected');
+          cardsEl.appendChild(cardEl);
+        });
+      }
+
+      function renderAll() {
+        renderSlots();
+        renderCards();
+        updateScore();
+      }
+
+      function getFirstEmptySlotIndex() {
+        return state.slots.findIndex(s => s === null);
+      }
+
+      function placeCardInSlot(cardId, slotIndex) {
+        if (state.locked) return;
+        const existingSlot = state.slots.findIndex(id => id === cardId);
+        if (existingSlot !== -1) state.slots[existingSlot] = null;
+
+        if (state.slots[slotIndex]) {
+          const empty = getFirstEmptySlotIndex();
+          if (empty !== -1) {
+            state.slots[empty] = state.slots[slotIndex];
+          }
+        }
+
+        state.slots[slotIndex] = cardId;
+        state.selectedCardId = null;
+        renderAll();
+      }
+
+      function removeFromSlot(slotIndex) {
+        if (state.locked) return;
+        state.slots[slotIndex] = null;
+        renderAll();
+      }
+
+      function cardFromElement(el) {
+        const cardId = el?.dataset?.cardId;
+        return STEP_DATA.find(c => c.id === cardId);
+      }
+
+      function onCardPointerDown(e) {
+        if (state.locked) return;
+        const cardEl = e.currentTarget;
+        const cardId = cardEl.dataset.cardId;
+        state.draggedCardId = cardId;
+
+        dragState.pointerId = e.pointerId;
+        dragState.moved = false;
+        cardEl.setPointerCapture(e.pointerId);
+
+        const ghost = cardEl.cloneNode(true);
+        ghost.classList.add('dragging');
+        ghost.style.left = `${e.clientX}px`;
+        ghost.style.top = `${e.clientY}px`;
+        document.body.appendChild(ghost);
+        dragState.ghost = ghost;
+
+        const startX = e.clientX;
+        const startY = e.clientY;
+
+        function onMove(ev) {
+          if (ev.pointerId !== dragState.pointerId || !dragState.ghost) return;
+          const dx = ev.clientX - startX;
+          const dy = ev.clientY - startY;
+          if (Math.abs(dx) + Math.abs(dy) > 8) dragState.moved = true;
+          dragState.ghost.style.left = `${ev.clientX}px`;
+          dragState.ghost.style.top = `${ev.clientY}px`;
+        }
+
+        function onUp(ev) {
+          if (ev.pointerId !== dragState.pointerId) return;
+          cleanup();
+
+          if (!dragState.moved) {
+            if (state.selectedCardId === cardId) state.selectedCardId = null;
+            else state.selectedCardId = cardId;
+            renderCards();
+            return;
+          }
+
+          const target = document.elementFromPoint(ev.clientX, ev.clientY);
+          const slot = target ? target.closest('.slot') : null;
+          if (slot) {
+            placeCardInSlot(cardId, Number(slot.dataset.slotIndex));
+          }
+        }
+
+        function cleanup() {
+          cardEl.releasePointerCapture(dragState.pointerId);
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
+          if (dragState.ghost) dragState.ghost.remove();
+          dragState.ghost = null;
+          dragState.pointerId = null;
+          dragState.moved = false;
+          state.draggedCardId = null;
+          clearSlotHighlights();
+        }
+
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+      }
+
+      function onSlotPointerUp(e) {
+        if (state.locked) return;
+        const slotIndex = Number(e.currentTarget.dataset.slotIndex);
+        if (state.selectedCardId) {
+          placeCardInSlot(state.selectedCardId, slotIndex);
+        }
+      }
+
+      function onSlotPointerEnter(e) {
+        if (!state.draggedCardId || state.locked) return;
+        e.currentTarget.classList.add('is-highlight');
+      }
+
+      function onSlotPointerLeave(e) {
+        e.currentTarget.classList.remove('is-highlight');
+      }
+
+      function clearSlotHighlights() {
+        document.querySelectorAll('.slot.is-highlight').forEach(s => s.classList.remove('is-highlight'));
+      }
+
+      function showConfetti() {
+        const colors = ['#22c55e', '#38bdf8', '#f59e0b', '#f472b6', '#a78bfa'];
+        for (let i = 0; i < 24; i++) {
+          const bit = document.createElement('span');
+          bit.className = 'confetti';
+          bit.style.left = `${Math.random() * 100}vw`;
+          bit.style.background = colors[Math.floor(Math.random() * colors.length)];
+          bit.style.animationDuration = `${850 + Math.random() * 350}ms`;
+          bit.style.animationDelay = `${Math.random() * 120}ms`;
+          effectsEl.appendChild(bit);
+          setTimeout(() => bit.remove(), 1300);
+        }
+      }
+
+      function submitRound() {
+        if (state.locked) return;
+        if (state.slots.includes(null)) {
+          messageEl.className = 'bad';
+          messageEl.textContent = 'Fill all 4 slots before submitting.';
+          return;
+        }
+
+        state.locked = true;
+        state.rounds += 1;
+
+        const allCorrect = state.slots.every((cardId, i) => cardId === state.correctOrder[i]);
+        if (allCorrect) {
+          state.score += 1;
+          messageEl.className = 'good';
+          messageEl.textContent = 'Correct! Great relay run.';
+          correctOrderNoteEl.textContent = '';
+          setMascot('happy');
+          showConfetti();
+        } else {
+          messageEl.className = 'bad';
+          messageEl.textContent = 'Not quite — here’s the correct order: Discover → Offer → Request → Acknowledge';
+          correctOrderNoteEl.textContent = 'Correct order: Discover → Offer → Request → Acknowledge';
+          setMascot('retry');
+        }
+
+        explanationEl.classList.add('visible');
+        renderAll();
+      }
+
+      function resetRound() {
+        if (state.locked) return;
+        state.slots = [null, null, null, null];
+        state.selectedCardId = null;
+        messageEl.textContent = '';
+        messageEl.className = '';
+        explanationEl.classList.remove('visible');
+        correctOrderNoteEl.textContent = '';
+        setMascot('neutral');
+        renderAll();
+      }
+
+      function nextRound() {
+        state.cards = shuffle(STEP_DATA);
+        state.slots = [null, null, null, null];
+        state.locked = false;
+        state.selectedCardId = null;
+        state.draggedCardId = null;
+        messageEl.textContent = '';
+        messageEl.className = '';
+        explanationEl.classList.remove('visible');
+        correctOrderNoteEl.textContent = '';
+        setMascot('neutral');
+        renderAll();
+      }
+
+      document.getElementById('submitBtn').addEventListener('click', submitRound);
+      document.getElementById('resetBtn').addEventListener('click', resetRound);
+      document.getElementById('nextBtn').addEventListener('click', nextRound);
+
+      nextRound();
+    })();
+  </script>
+</body>
+</html>
