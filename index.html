@@ -315,6 +315,7 @@
         locked: false,
         score: 0,
         rounds: 0,
+        roundScored: false,
         awardedIp: null
       };
 
@@ -599,12 +600,15 @@
           return;
         }
 
-        state.rounds += 1;
+        // Only the first submit of a round counts; resubmitting after Reset does not change the score.
+        const firstSubmit = !state.roundScored;
+        state.roundScored = true;
+        if (firstSubmit) state.rounds += 1;
         const allCorrect = state.slots.every((id, i) => id === CORRECT[i]);
         state.locked = true;
 
         if (allCorrect) {
-          state.score += 1;
+          if (firstSubmit) state.score += 1;
           const host = Math.floor(Math.random() * 101) + 100; // 100..200
           state.awardedIp = `192.168.1.${host}`;
           setMessage('Correct! DHCP lease completed.', 'good');
@@ -630,6 +634,7 @@
         state.trayOrder = shuffle(CORRECT);
         state.slots = [null, null, null, null];
         state.locked = false;
+        state.roundScored = false;
         state.selectedCardId = null;
         state.awardedIp = null;
         setMessage('');
